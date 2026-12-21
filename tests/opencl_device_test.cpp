@@ -350,4 +350,30 @@ TEST(GpuOpenClDevice, EmbeddingsCrossEntropyAndSumsAreTheHosts)
     d.arena->release(mark);
 }
 
+// One ungated MLP activation on the device against core's on the host, over values that reach both tails
+template <ml::mlp_kind K>
+void expect_activation_is_the_hosts(const char* what)
+{
+    auto& d = device::get();
+    const auto mark = d.arena->mark();
+    constexpr ml::transformer_config c{.d_model = 8, .n_heads = 1, .n_kv_heads = 1, .head_dim = 8, .d_ff = 16, .mlp = K};
+    const auto up = random_values(4096, 60, 12.0f);
+    std::vector<float> hidden(up.size());
+    ml::mlp_activate_rows<c>(snicholls::linalg::reference, ml::mlp_activations<float>{std::span<float>(const_cast<float*>(up.data()), up.size()), {},
+                                                                                       std::span<float>(hidden)});
+    const auto du = d.up(up);
+    const auto dh = d.arena->allocate<float>(up.size());
+    gpu::mlp_activate_rows<c>(d.backend(), ml::mlp_activations<float>{du, {}, dh});
+    expect_close(d.down(std::span<const float>(dh)), hidden, 1e-5f, what);
+    d.arena->release(mark);
+}
+
+TEST(GpuOpenClDevice, UngatedActivationsAreTheHostsWithinRounding)
+{
+    expect_activation_is_the_hosts<ml::mlp_kind::gelu>("gelu");
+    expect_activation_is_the_hosts<ml::mlp_kind::gelu_tanh>("gelu_tanh");
+    expect_activation_is_the_hosts<ml::mlp_kind::relu_squared>("relu_squared");
+    expect_activation_is_the_hosts<ml::mlp_kind::gelu_quick>("gelu_quick");
+}
+
 } // namespace

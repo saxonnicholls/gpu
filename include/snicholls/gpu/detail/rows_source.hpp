@@ -26,6 +26,7 @@ inline constexpr const char* math_opencl = R"CLC(
 #define EXPF(x) exp(x)
 #define LOGF(x) log(x)
 #define SQRTF(x) sqrt(x)
+#define ERFCF(x) erfc(x)
 #define NEG_INF (-INFINITY)
 )CLC";
 
@@ -33,6 +34,7 @@ inline constexpr const char* math_cuda = R"CU(
 #define EXPF(x) expf(x)
 #define LOGF(x) logf(x)
 #define SQRTF(x) sqrtf(x)
+#define ERFCF(x) erfcf(x)
 #define NEG_INF (-__int_as_float(0x7f800000))
 )CU";
 
@@ -129,6 +131,39 @@ KERNEL GROUP1(256) void rows_swiglu(GLOBAL const float* gate, u64 og, GLOBAL con
         s = e / (1.0f + e);
     }
     hidden[oh + i] = v * s * up[ou + i];
+}
+
+// The logistic function, as core's activations.hpp's sigmoid computes it (no overflow either side)
+DEVICE float rows_sigmoid(float v)
+{
+    if (v >= 0.0f)
+        return 1.0f / (1.0f + EXPF(-v));
+    const float e = EXPF(v);
+    return e / (1.0f + e);
+}
+
+// An ungated MLP's activation: hidden = act(up), as core's activations.hpp computes each kind: 0 gelu, x Phi(x) through
+// erfc; 1 gelu_tanh (GPT-2), x sigmoid(2u) with u = sqrt(2/pi) (x + 0.044715 x^3); 2 relu_squared; 3 gelu_quick,
+// x sigmoid(quick x)
+KERNEL GROUP1(256) void rows_activate(GLOBAL const float* up, u64 ou, GLOBAL float* hidden, u64 oh, u64 n, int kind, float quick)
+{
+    const u64 i = GID(256);
+    if (i >= n)
+        return;
+    const float v = up[ou + i];
+    float h;
+    if (kind == 0) {
+        h = v * (0.5f * ERFCF(-v * 0.70710678118654752f));
+    } else if (kind == 1) {
+        const float two_u = 2.0f * (2.0f / 2.50662827463100050f) * (v + 0.044715f * v * v * v);
+        h = v * rows_sigmoid(two_u);
+    } else if (kind == 2) {
+        const float r = v > 0.0f ? v : 0.0f;
+        h = r * r;
+    } else {
+        h = v * rows_sigmoid(quick * v);
+    }
+    hidden[oh + i] = h;
 }
 
 // QK norm and RoPE of one head in place, by one work-item, as core's attention_layer position(): qk 1 before RoPE,

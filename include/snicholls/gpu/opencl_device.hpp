@@ -356,7 +356,7 @@ public:
     }
 
     /// \brief The kernels, by name in the source.
-    enum class id : std::size_t { fill, copy, add, add_bias, embed, norm, swiglu, position, attend, store, cross_entropy, sum, matvec, heads };
+    enum class id : std::size_t { fill, copy, add, add_bias, embed, norm, swiglu, position, attend, store, cross_entropy, sum, matvec, heads, activate };
 
     /// \brief Enqueues a kernel over `groups` work-groups of `local` items. \param k The kernel. \param groups The
     /// work-groups. \param local Their size. \param args Each argument as (size, address).
@@ -470,10 +470,10 @@ private:
     mutable std::vector<cl_mem> retired_;
     mutable std::mutex retired_mutex_;
     mutable std::mutex scratch_mutex_;
-    static constexpr std::size_t kernel_count = 14;
+    static constexpr std::size_t kernel_count = 15;
     static constexpr const char* names[kernel_count] = {"rows_fill",   "rows_copy",     "rows_add",    "rows_add_bias", "rows_embed",
                                                         "rows_norm",   "rows_swiglu",   "rows_position", "rows_attend", "rows_store",
-                                                        "rows_cross_entropy", "rows_sum", "rows_matvec", "rows_heads"};
+                                                        "rows_cross_entropy", "rows_sum", "rows_matvec", "rows_heads", "rows_activate"};
     explicit opencl_device_kernels(const opencl_context& c) : context_(&c) {}
     const opencl_context* context_;
     cl_program program_ = nullptr;
@@ -653,15 +653,26 @@ void block_norm_rows(const opencl_device_backend& b, std::type_identity_t<std::s
                       cl_int(C.norm == ml::norm_kind::rms ? 1 : 0));
 }
 
-/// \brief The MLP's activation over its saved rows: `hidden = silu(gate) · up`. \tparam C The configuration (SwiGLU).
+/// \brief The MLP's activation over its saved rows: `hidden = silu(gate) · up` (SwiGLU), or `hidden = act(up)` for
+/// an ungated kind (GELU, GPT-2's tanh GELU, squared ReLU, quick GELU). \tparam C The configuration.
 /// \param b The backend. \param saved The rows.
 template <ml::transformer_config C>
 void mlp_activate_rows(const opencl_device_backend& b, const ml::mlp_activations<float>& saved)
 {
-    static_assert(C.mlp == ml::mlp_kind::swiglu, "snicholls::gpu: opencl_device_backend's MLP activation is SwiGLU");
+    constexpr auto k = C.mlp;
+    static_assert(k == ml::mlp_kind::swiglu || k == ml::mlp_kind::gelu || k == ml::mlp_kind::gelu_tanh || k == ml::mlp_kind::relu_squared
+                      || k == ml::mlp_kind::gelu_quick,
+                  "snicholls::gpu: opencl_device_backend's MLP activation is SwiGLU, GELU, tanh GELU, squared ReLU or quick GELU");
     namespace d = detail::opencl_device;
     if (saved.up.empty())
         return;
+    if constexpr (k != ml::mlp_kind::swiglu) {
+        constexpr int kind = k == ml::mlp_kind::gelu ? 0 : k == ml::mlp_kind::gelu_tanh ? 1 : k == ml::mlp_kind::relu_squared ? 2 : 3;
+        const auto pu = d::at(b, saved.up), ph = d::at(b, saved.hidden);
+        b.kernels->launch(d::id::activate, d::groups(saved.up.size(), 256), 256, pu.mem, pu.offset, ph.mem, ph.offset, cl_ulong(saved.up.size()),
+                          cl_int(kind), ml::gelu_quick_coefficient<float>);
+        return;
+    }
     const auto pg = d::at(b, saved.gate), pu = d::at(b, saved.up), ph = d::at(b, saved.hidden);
     b.kernels->launch(d::id::swiglu, d::groups(saved.up.size(), 256), 256, pg.mem, pg.offset, pu.mem, pu.offset, ph.mem, ph.offset,
                       cl_ulong(saved.up.size()));
