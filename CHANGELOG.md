@@ -3,6 +3,23 @@
 All notable changes to snicholls-gpu. The format follows Keep a Changelog; versions follow Semantic Versioning.
 A version is released when its tag is on a commit where every blocking CI leg is green.
 
+## 0.11.0 - 2026-12-22
+
+### Added
+
+- `opencl_device_backend`'s `mlp_activate_rows` takes the ungated MLPs: GELU, tanh GELU (GPT-2), squared ReLU and
+  quick GELU, as core's `activations.hpp` computes them, beside SwiGLU. One kernel, `rows_activate` in
+  `detail/rows_source.hpp`, written once for OpenCL and CUDA. Checked against core's host pass within 1e-5 on 4096
+  values reaching both tails (an AMD Radeon Pro Vega II on macOS); with it GPT-2 124M runs on the device and passes
+  core's text-generator conformance kit (snicholls-ml's `chat`).
+
+### Not yet verified
+
+- CUDA: not yet run on an NVIDIA GPU; coming in 0.11.1. CUDA already has these activations (`cuda_ops.hpp`'s own
+  kernel); `cuda_rows.hpp` compiles the shared source, new kernel included, and it compiles for sm_80 with clang's
+  NVPTX target (no toolkit), but has not been run there.
+- `make ubuntu` (PoCL in Docker) not run locally for this release; CI's Linux legs run on PoCL.
+
 ## 0.10.4 - 2026-12-22
 
 ### Changed

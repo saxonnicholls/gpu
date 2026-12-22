@@ -25,8 +25,9 @@
 /// - products: `gemm` (and through it `ml::linear_sequence`, `ml::linear_heads`) with `opencl_context`'s kernel over
 ///   device buffers (`gemm_buffers`), `gemv` as one column;
 /// - rows: `fill_rows`, `copy_rows`, `add_rows`, `add_bias_rows`, `embed_rows`, `block_norm_rows` (RMS and layer norms),
-///   `mlp_activate_rows` (SwiGLU), `attention_position_rows` (QK norm and RoPE), `attention_attend_rows` (each
-///   sequence's causal attention, windowed or not), `cross_entropy_rows`, `sum_values`, `sum_squares`;
+///   `mlp_activate_rows` (SwiGLU, GELU, tanh GELU, squared ReLU, quick GELU), `attention_position_rows` (QK norm and
+///   RoPE), `attention_attend_rows` (each sequence's causal attention, windowed or not), `cross_entropy_rows`,
+///   `sum_values`, `sum_squares`;
 /// - the key-value cache: `kv_store_rows` and `attention_attend_cached_rows`, and `heads_from_rows` (a projection's rows
 ///   as heads, for weights core's `linear_heads` does not take), the operations a forward pass over
 ///   new tokens needs beside core's (their host reference is in the consumer's model, `training/llama.hpp`, until
