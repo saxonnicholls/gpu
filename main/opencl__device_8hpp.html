@@ -26,7 +26,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">snicholls-gpu<span id="projectnumber">&#160;0.10.4</span>
+   <div id="projectname">snicholls-gpu<span id="projectnumber">&#160;0.11.0</span>
    </div>
    <div id="projectbrief">GPU backends of snicholls-core&#39;s interfaces: linalg on OpenCL</div>
   </td>
@@ -149,7 +149,7 @@ Functions</h2></td></tr>
 <tr class="memdesc:a2ee138f7001df4f9d8757683d403a257"><td class="mdescLeft">&#160;</td><td class="mdescRight">The configuration's norm over every row.  <br /></td></tr>
 <tr class="memitem:adac67526a40f5d70ca242f39529f9983" id="r_adac67526a40f5d70ca242f39529f9983"><td class="memTemplParams" colspan="2">template&lt;ml::transformer_config C&gt; </td></tr>
 <tr class="memitem:adac67526a40f5d70ca242f39529f9983 template"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adac67526a40f5d70ca242f39529f9983">snicholls::gpu::mlp_activate_rows</a> (const <a class="el" href="structsnicholls_1_1gpu_1_1opencl__device__backend.html">opencl_device_backend</a> &amp;b, const ml::mlp_activations&lt; float &gt; &amp;saved)</td></tr>
-<tr class="memdesc:adac67526a40f5d70ca242f39529f9983"><td class="mdescLeft">&#160;</td><td class="mdescRight">The MLP's activation over its saved rows: <span class="tt">hidden = silu(gate) · up</span>.  <br /></td></tr>
+<tr class="memdesc:adac67526a40f5d70ca242f39529f9983"><td class="mdescLeft">&#160;</td><td class="mdescRight">The MLP's activation over its saved rows: <span class="tt">hidden = silu(gate) · up</span> (SwiGLU), or <span class="tt">hidden = act(up)</span> for an ungated kind (GELU, GPT-2's tanh GELU, squared ReLU, quick GELU).  <br /></td></tr>
 <tr class="memitem:a49be35dde87fafc1f4e921e679cca51a" id="r_a49be35dde87fafc1f4e921e679cca51a"><td class="memTemplParams" colspan="2">template&lt;ml::transformer_config C, typename W, typename R&gt; </td></tr>
 <tr class="memitem:a49be35dde87fafc1f4e921e679cca51a template"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a49be35dde87fafc1f4e921e679cca51a">snicholls::gpu::attention_position_rows</a> (const <a class="el" href="structsnicholls_1_1gpu_1_1opencl__device__backend.html">opencl_device_backend</a> &amp;b, const ml::attention_weights&lt; W, float &gt; &amp;w, const ml::attention_activations&lt; float &gt; &amp;act, std::size_t n, const R &amp;rope_src, std::size_t sequences=1)</td></tr>
 <tr class="memdesc:a49be35dde87fafc1f4e921e679cca51a"><td class="mdescLeft">&#160;</td><td class="mdescRight">QK norm and RoPE of every head in place (the raw heads copied first when the activations keep them).  <br /></td></tr>
@@ -185,7 +185,7 @@ requires std::is_same_v&lt;std::remove_const_t&lt;E&gt;, float&gt;</td></tr>
 <p>The operations, forward only (inference and evaluation), from one kernel source written for OpenCL and CUDA (<span class="tt"><a class="el" href="rows__source_8hpp_source.html">detail/rows_source.hpp</a></span>):</p>
 <ul>
 <li>products: <span class="tt">gemm</span> (and through it <span class="tt">ml::linear_sequence</span>, <span class="tt">ml::linear_heads</span>) with <span class="tt">opencl_context</span>'s kernel over device buffers (<span class="tt">gemm_buffers</span>), <span class="tt">gemv</span> as one column;</li>
-<li>rows: <span class="tt">fill_rows</span>, <span class="tt">copy_rows</span>, <span class="tt">add_rows</span>, <span class="tt">add_bias_rows</span>, <span class="tt">embed_rows</span>, <span class="tt">block_norm_rows</span> (RMS and layer norms), <span class="tt">mlp_activate_rows</span> (SwiGLU), <span class="tt">attention_position_rows</span> (QK norm and RoPE), <span class="tt">attention_attend_rows</span> (each sequence's causal attention, windowed or not), <span class="tt">cross_entropy_rows</span>, <span class="tt">sum_values</span>, <span class="tt">sum_squares</span>;</li>
+<li>rows: <span class="tt">fill_rows</span>, <span class="tt">copy_rows</span>, <span class="tt">add_rows</span>, <span class="tt">add_bias_rows</span>, <span class="tt">embed_rows</span>, <span class="tt">block_norm_rows</span> (RMS and layer norms), <span class="tt">mlp_activate_rows</span> (SwiGLU, GELU, tanh GELU, squared ReLU, quick GELU), <span class="tt">attention_position_rows</span> (QK norm and RoPE), <span class="tt">attention_attend_rows</span> (each sequence's causal attention, windowed or not), <span class="tt">cross_entropy_rows</span>, <span class="tt">sum_values</span>, <span class="tt">sum_squares</span>;</li>
 <li>the key-value cache: <span class="tt">kv_store_rows</span> and <span class="tt">attention_attend_cached_rows</span>, and <span class="tt">heads_from_rows</span> (a projection's rows as heads, for weights core's <span class="tt">linear_heads</span> does not take), the operations a forward pass over new tokens needs beside core's (their host reference is in the consumer's model, <span class="tt">training/llama.hpp</span>, until core has them).</li>
 </ul>
 <div class="fragment"><div class="line">    <span class="keyword">const</span> <span class="keyword">auto</span> arena = gpu::opencl_arena::create(*context, std::size_t{1} &lt;&lt; 30, std::size_t{16} &lt;&lt; 20);</div>
@@ -276,7 +276,7 @@ requires std::is_same_v&lt;std::remove_const_t&lt;E&gt;, float&gt;</td></tr>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00616">616</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00617">617</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
 
 </div>
 </div>
@@ -322,7 +322,7 @@ requires std::is_same_v&lt;std::remove_const_t&lt;E&gt;, float&gt;</td></tr>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00606">606</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00607">607</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
 
 </div>
 </div>
@@ -404,7 +404,7 @@ template&lt;ml::transformer_config C&gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00713">713</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00725">725</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
 
 </div>
 </div>
@@ -456,7 +456,7 @@ template&lt;ml::transformer_config C&gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00767">767</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00779">779</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
 
 </div>
 </div>
@@ -520,7 +520,7 @@ template&lt;ml::transformer_config C, typename W, typename R&gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00675">675</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00687">687</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
 
 </div>
 </div>
@@ -578,7 +578,7 @@ template&lt;ml::transformer_config C&gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00643">643</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00644">644</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
 
 </div>
 </div>
@@ -624,7 +624,7 @@ template&lt;ml::transformer_config C&gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00596">596</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00597">597</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
 
 </div>
 </div>
@@ -682,7 +682,7 @@ template&lt;ml::transformer_config C&gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00812">812</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00824">824</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
 
 </div>
 </div>
@@ -746,7 +746,7 @@ template&lt;ml::transformer_config C&gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00799">799</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00811">811</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
 
 </div>
 </div>
@@ -804,7 +804,7 @@ template&lt;ml::transformer_config C&gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00628">628</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00629">629</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
 
 </div>
 </div>
@@ -850,7 +850,7 @@ template&lt;ml::transformer_config C&gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00586">586</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00587">587</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
 
 </div>
 </div>
@@ -920,7 +920,7 @@ template&lt;ml::transformer_config C&gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00753">753</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00765">765</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
 
 </div>
 </div>
@@ -996,7 +996,7 @@ template&lt;ml::transformer_config C&gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00736">736</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00748">748</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
 
 </div>
 </div>
@@ -1060,7 +1060,7 @@ template&lt;ml::transformer_config C&gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00783">783</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00795">795</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
 
 </div>
 </div>
@@ -1085,10 +1085,10 @@ template&lt;ml::transformer_config C&gt; </div>
       </table>
 </div><div class="memdoc">
 
-<p>The MLP's activation over its saved rows: <span class="tt">hidden = silu(gate) · up</span>. </p>
+<p>The MLP's activation over its saved rows: <span class="tt">hidden = silu(gate) · up</span> (SwiGLU), or <span class="tt">hidden = act(up)</span> for an ungated kind (GELU, GPT-2's tanh GELU, squared ReLU, quick GELU). </p>
 <dl class="tparams"><dt>Template Parameters</dt><dd>
   <table class="tparams">
-    <tr><td class="paramname">C</td><td>The configuration (SwiGLU). </td></tr>
+    <tr><td class="paramname">C</td><td>The configuration. </td></tr>
   </table>
   </dd>
 </dl>
@@ -1100,7 +1100,7 @@ template&lt;ml::transformer_config C&gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00659">659</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00661">661</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
 
 </div>
 </div>
@@ -1136,7 +1136,7 @@ requires std::is_same_v&lt;std::remove_const_t&lt;E&gt;, float&gt;</div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>It. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00847">847</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00859">859</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
 
 </div>
 </div>
@@ -1172,7 +1172,7 @@ requires std::is_same_v&lt;std::remove_const_t&lt;E&gt;, float&gt;</div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>Their sum. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00839">839</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="opencl__device_8hpp_source.html#l00851">851</a> of file <a class="el" href="opencl__device_8hpp_source.html">opencl_device.hpp</a>.</p>
 
 </div>
 </div>
